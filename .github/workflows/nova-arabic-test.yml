@@ -8,8 +8,8 @@ permissions:
   contents: read
 jobs:
   render:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -17,11 +17,27 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Install free dependencies
+      - name: Check preinstalled FFmpeg and Arabic fonts
+        shell: bash
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core fonts-dejavu-core
-          python -m pip install -r requirements.txt
+          packages=()
+          if command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null && ffmpeg -hide_banner -filters 2>/dev/null | grep -E ' (ass|subtitles) ' >/dev/null && ffmpeg -hide_banner -encoders 2>/dev/null | grep 'libx264' >/dev/null; then
+            echo "Using preinstalled FFmpeg"
+          else
+            packages+=(ffmpeg)
+          fi
+          if ! fc-list :lang=ar | grep -q .; then
+            packages+=(fonts-noto-core)
+          fi
+          if (( ${#packages[@]} )); then
+            sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 update -qq
+            sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 install -y --no-install-recommends "${packages[@]}"
+          fi
+          ffmpeg -version | head -1
+          ffprobe -version | head -1
+          fc-match ':lang=ar'
+      - name: Install Python dependencies
+        run: python -m pip install --disable-pip-version-check --timeout 60 --retries 2 -r requirements.txt
       - name: Produce Arabic short using original skill
         run: |
           mkdir -p output
