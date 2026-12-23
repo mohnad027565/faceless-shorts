@@ -1,0 +1,53 @@
+name: NOVA Free Arabic Video Test
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/nova-arabic-test.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install free dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core fonts-dejavu-core
+          python -m pip install -r requirements.txt
+      - name: Produce Arabic short using original skill
+        run: |
+          mkdir -p output
+          cat > nova-success.json <<'EOF'
+          {"title":"طريق النجاح","niche":"nova_success","target_duration":20,"hook":"طريق النجاح ليس سهلاً","scenes":[{"index":1,"text":"طَرِيقُ النَّجَاحِ لَيْسَ سَهْلًا، وَلَكِنَّهُ يَسْتَحِقُّ الْعَنَاءَ.","visual_prompt":"Cinematic vertical photograph, lone hiker on a rocky mountain trail before sunrise, dramatic natural light, no text","motion":"dramatic_zoom_out","duration_estimate":5},{"index":2,"text":"كُلُّ سُقُوطٍ دَرْسٌ، وَكُلُّ مُحَاوَلَةٍ خُطْوَةٌ نَحْوَ الْقِمَّةِ.","visual_prompt":"Cinematic hiker climbing steep rocky slope, determined silhouette, mist, no text","motion":"pan_left","duration_estimate":5},{"index":3,"text":"لَا تَخَفْ مِنَ الْفَشَلِ، بَلْ خَفْ مِنَ التَّوَقُّفِ.","visual_prompt":"Lone hiker persevering uphill through fog, golden rays breaking through clouds, cinematic, no text","motion":"punch_zoom_in","duration_estimate":5},{"index":4,"text":"تَذَكَّرْ، النَّجَاحُ يُصْنَعُ وَلَا يُنْتَظَرُ.","visual_prompt":"Triumphant hiker on summit overlooking majestic mountains at golden sunrise, cinematic wide landscape in vertical framing, no text","motion":"rise_up","duration_estimate":5}],"cta":"واصل طريقك","tags":["النجاح","تحفيز"]}
+          EOF
+          python -m faceless_shorts generate --script-json nova-success.json --language ar --voice hamed --engine pollinations --art-style hyperreal --quality draft --style minimalist_gold --transition cut --effects nofx --music none --no-progress-bar --output output/nova-success.mp4
+      - name: Verify video and audio
+        run: |
+          ffprobe -v error -show_streams -show_format -of json output/nova-success.mp4 > output/nova-success-probe.json
+          python - <<'PY'
+          import json
+          d=json.load(open('output/nova-success-probe.json'))
+          assert any(s['codec_type']=='audio' for s in d['streams'])
+          assert any(s['codec_type']=='video' and s['width']==1080 and s['height']==1920 for s in d['streams'])
+          duration=float(d['format']['duration'])
+          assert 8 <= duration <= 40, duration
+          print('Actual duration:', duration)
+          PY
+          ffmpeg -v error -i output/nova-success.mp4 -f null -
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nova-success-arabic
+          path: |
+            output/nova-success.mp4
+            output/nova-success-probe.json
+            output/nova-success_metadata.json
+            nova-success.json
+          if-no-files-found: error
