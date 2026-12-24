@@ -1,0 +1,39 @@
+name: Arabic Reel Lab
+on:
+  push:
+    branches: [test/arabic-reel-pipeline]
+    paths: ['.github/workflows/arabic-reel-lab.yml']
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Fetch original MIT pipeline
+        run: |
+          git clone --depth 1 https://github.com/nabilsaad96666-dot/arabic-reel-pipeline.git upstream
+          git -C upstream rev-parse HEAD
+          cat upstream/LICENSE
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core
+          python -m pip install -r upstream/requirements.txt
+      - name: Render Arabic reel
+        run: |
+          mkdir -p results
+          printf '%s\n' 'لا تستسلم عندما تتعثر. كل خطوة صغيرة تقربك من حلمك. حاول من جديد، وثق بأن الصبر والعمل يصنعان الفرق.' > results/script.txt
+          cd upstream
+          python reel.py --script ../results/script.txt --out ../results/reel.mp4 --voice ar-SA-HamedNeural --timing edge
+      - name: Verify media
+        run: |
+          ffprobe -v error -show_streams -show_format -of json results/reel.mp4 > results/probe.json
+          ffmpeg -v error -xerror -i results/reel.mp4 -f null -
+          python -c "import json; d=json.load(open('results/probe.json')); v=next(s for s in d['streams'] if s['codec_type']=='video'); assert (v['width'],v['height'])==(1080,1920); assert any(s['codec_type']=='audio' for s in d['streams']); assert float(d['format']['duration'])>5"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arabic-reel-lab
+          path: results/
+          retention-days: 3
